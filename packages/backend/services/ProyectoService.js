@@ -64,9 +64,18 @@ export class ProyectoService {
     }
 
     //  VALIDACIÓN DE PROPIEDAD AL CREAR
-    const colectivoUsuario = await this.colectivoRepository.buscarPorUsuario(usuario._id ?? usuario.id);
-    if (!colectivoUsuario || String(colectivoUsuario._id ?? colectivoUsuario.id) !== String(colectivo._id)) {
-      throw new ForbiddenError("No podés crear proyectos para otro colectivo", "ACCESO_DENEGADO");
+    const colectivoUsuario = await this.colectivoRepository.buscarPorUsuario(
+      usuario._id ?? usuario.id,
+    );
+    if (
+      !colectivoUsuario ||
+      String(colectivoUsuario._id ?? colectivoUsuario.id) !==
+        String(colectivo._id)
+    ) {
+      throw new ForbiddenError(
+        "No podés crear proyectos para otro colectivo",
+        "ACCESO_DENEGADO",
+      );
     }
 
     const fechaLimiteCierre = datosProyecto.fechaLimiteCierre ?? null;
@@ -268,7 +277,18 @@ export class ProyectoService {
     return { cerrados, fallidos };
   }
 
-  async obtenerTodos(filtros = {}) {
+  async obtenerTodos(filtros = {}, pag = null, limite = null) {
+    const paginar = (proyectos) => {
+      if (pag === null || limite === null) return proyectos;
+      const inicio = (pag - 1) * limite;
+      const pagina = proyectos.slice(inicio, inicio + limite);
+      return {
+        proyectos: pagina,
+        total: proyectos.length,
+        pag,
+        totalPags: Math.ceil(proyectos.length / limite),
+      };
+    };
     if (filtros.modo !== undefined) {
       const modo = String(filtros.modo).trim().toLowerCase();
       if (modo !== "cualquiera") {
@@ -277,7 +297,8 @@ export class ProyectoService {
           "MODO_BUSQUEDA_INVALIDO",
         );
       }
-      return this.buscarPorAlMenosUno(filtros);
+      const proyectos = await this.buscarPorAlMenosUno(filtros);
+      return paginar(proyectos);
     }
 
     const filtrosNormalizados = { ...filtros };
@@ -310,7 +331,6 @@ export class ProyectoService {
       );
     }
     if (filtrosNormalizados.habilidades !== undefined) {
-  
       const habilidades = (
         Array.isArray(filtrosNormalizados.habilidades)
           ? filtrosNormalizados.habilidades
@@ -325,15 +345,14 @@ export class ProyectoService {
           await this.perfilRepository.obtenerProyectosPorHabilidades(
             habilidades,
           );
-        if (idsProyectos.length === 0) return [];
+        if (idsProyectos.length === 0) return paginar([]);
         filtrosNormalizados.idsProyectos = idsProyectos;
       }
     }
 
-    const proyectos = await this.proyectoRepository.obtenerTodos(
-      filtrosNormalizados,
-    );
-    return proyectos.map((proyecto) => this.toDTO(proyecto));
+    const proyectos =
+      await this.proyectoRepository.obtenerTodos(filtrosNormalizados);
+    return paginar(proyectos.map((proyecto) => this.toDTO(proyecto)));
   }
 
   async buscarPorAlMenosUno(filtros = {}) {
@@ -425,9 +444,8 @@ export class ProyectoService {
     const nombres = new Map();
     if (idColectivos.length === 0) return nombres;
 
-    const colectivos = await this.colectivoRepository.obtenerPorIds(
-      idColectivos,
-    );
+    const colectivos =
+      await this.colectivoRepository.obtenerPorIds(idColectivos);
     for (const colectivo of colectivos) {
       nombres.set(String(colectivo._id), colectivo.nombre);
     }
@@ -654,12 +672,20 @@ export class ProyectoService {
   };
 
   async cerrarProyecto(idProyecto, usuario) {
-    const proyecto = await this.validarPropietario(idProyecto, usuario, this.colectivoRepository);
+    const proyecto = await this.validarPropietario(
+      idProyecto,
+      usuario,
+      this.colectivoRepository,
+    );
     return this.toDTO(await this.finalizar(proyecto));
   }
 
   async actualizarAvance(idProyecto, datosAvance, usuario) {
-    const proyecto = await this.validarPropietario(idProyecto, usuario, this.colectivoRepository);
+    const proyecto = await this.validarPropietario(
+      idProyecto,
+      usuario,
+      this.colectivoRepository,
+    );
 
     if (Object.keys(datosAvance).length === 0) {
       throw new BadRequestError(
@@ -704,7 +730,11 @@ export class ProyectoService {
   }
 
   async actualizar(idProyecto, datos, usuario) {
-    const proyecto = await this.validarPropietario(idProyecto, usuario, this.colectivoRepository);
+    const proyecto = await this.validarPropietario(
+      idProyecto,
+      usuario,
+      this.colectivoRepository,
+    );
     const datosNormalizados = { ...datos };
     if (datosNormalizados.etiquetas !== undefined) {
       datosNormalizados.etiquetas = normalizarEtiquetas(
@@ -718,7 +748,10 @@ export class ProyectoService {
   async validarPropietario(idProyecto, usuario, colectivoRepository) {
     const proyecto = await this.proyectoRepository.buscarPorId(idProyecto);
     if (!proyecto) {
-      throw new NotFoundError("Proyecto no encontrado", "PROYECTO_NO_ENCONTRADO");
+      throw new NotFoundError(
+        "Proyecto no encontrado",
+        "PROYECTO_NO_ENCONTRADO",
+      );
     }
 
     const idUsuario = usuario?._id ?? usuario?.id;
@@ -726,18 +759,35 @@ export class ProyectoService {
       ? await colectivoRepository.buscarPorUsuario(idUsuario)
       : null;
     if (!colectivoUsuario) {
-      throw new ForbiddenError("El usuario no tiene un colectivo asociado", "COLECTIVO_NO_ENCONTRADO");
+      throw new ForbiddenError(
+        "El usuario no tiene un colectivo asociado",
+        "COLECTIVO_NO_ENCONTRADO",
+      );
     }
 
-    if (String(colectivoUsuario._id ?? colectivoUsuario.id) !== String(proyecto.idColectivo)) {
-      throw new ForbiddenError("No tenés permisos sobre este proyecto", "ACCESO_DENEGADO");
+    if (
+      String(colectivoUsuario._id ?? colectivoUsuario.id) !==
+      String(proyecto.idColectivo)
+    ) {
+      throw new ForbiddenError(
+        "No tenés permisos sobre este proyecto",
+        "ACCESO_DENEGADO",
+      );
     }
 
     return proyecto;
   }
 
-  async configurarBusqueda(idProyecto, { busquedaAbierta, fechaLimiteBusqueda }, usuario) {
-    const proyecto = await this.validarPropietario(idProyecto, usuario, this.colectivoRepository);
+  async configurarBusqueda(
+    idProyecto,
+    { busquedaAbierta, fechaLimiteBusqueda },
+    usuario,
+  ) {
+    const proyecto = await this.validarPropietario(
+      idProyecto,
+      usuario,
+      this.colectivoRepository,
+    );
 
     if (proyecto.estaFinalizado()) {
       throw new ConflictError(

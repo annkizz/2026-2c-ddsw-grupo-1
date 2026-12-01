@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { TipoNotificacion } from "../domain/TipoNotificacion.js";
 import { NotificacionModel } from "../schemas/notificacionSchema.js";
 
 export class NotificacionRepository {
@@ -35,6 +36,41 @@ export class NotificacionRepository {
     return this.model.findById(id).exec();
   }
 
+  existeNotificacionDeRechazo(idPostulacion, idColaborador) {
+    return this.model.exists({
+      idPostulacion,
+      idColaborador,
+      tipo: TipoNotificacion.POSTULACION_RECHAZADA,
+    });
+  }
+
+  cambiarEstadoInvitacion(id, idColaborador, estadoActual, estadoNuevo) {
+    return this.model
+      .findOneAndUpdate(
+        {
+          _id: id,
+          idColaborador,
+          tipo: "INVITACION_PROYECTO",
+          estadoInvitacion: estadoActual,
+        },
+        { $set: { estadoInvitacion: estadoNuevo } },
+        { returnDocument: "after", runValidators: true },
+      )
+      .exec();
+  }
+
+  // Solo agrega el resultado de los envíos externos: no pisa otros campos que hayan cambiado
+  // mientras se mandaba el mail (por ejemplo, el estado de una invitación ya respondida).
+  registrarEnvios(id, envios) {
+    return this.model
+      .findByIdAndUpdate(
+        id,
+        { $set: { envios } },
+        { returnDocument: "after", runValidators: true },
+      )
+      .exec();
+  }
+
   save(notificacion) {
     const datos = {
       fecha: notificacion.fecha,
@@ -45,6 +81,7 @@ export class NotificacionRepository {
       idProyecto: notificacion.idProyecto,
       idPerfil: notificacion.idPerfil,
       idPostulacion: notificacion.idPostulacion,
+      estadoInvitacion: notificacion.estadoInvitacion,
       envios: notificacion.envios,
       leida: notificacion.leida,
     };

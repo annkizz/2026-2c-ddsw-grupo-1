@@ -2,6 +2,15 @@ import mongoose from "mongoose";
 import { ProyectoModel } from "../schemas/proyectoSchema.js";
 import { Estado } from "../domain/Estado.js";
 
+const filtroBusquedaVigente = (ahora) => ({
+  estado: Estado.ACTIVO,
+  busquedaAbierta: true,
+  $or: [
+    { fechaLimiteBusqueda: null },
+    { fechaLimiteBusqueda: { $gt: ahora } },
+  ],
+});
+
 export class ProyectoRepository {
   constructor(proyectoModel = ProyectoModel) {
     this.proyectoModel = proyectoModel;
@@ -9,7 +18,7 @@ export class ProyectoRepository {
 
   obtenerTodos(filtros = {}) {
     const query = {};
-    // se filtra en la base, no se trae todo para memoria 
+    // se filtra en la base, no se trae todo para memoria
     if (filtros.etiquetas !== undefined && filtros.etiquetas.length > 0) {
       if (filtros.etiquetas.length === 1) {
         query.etiquetas = filtros.etiquetas[0];
@@ -92,14 +101,26 @@ export class ProyectoRepository {
       .exec();
   }
 
-  obtenerAbiertosParaMatching(idsExcluidos) {
+  obtenerAbiertosParaMatching(idsExcluidos, ahora = new Date()) {
     return this.proyectoModel
       .find({
-        estado: Estado.ACTIVO,
+        ...filtroBusquedaVigente(ahora),
         _id: { $nin: idsExcluidos },
       })
       .select("_id titulo descripcion")
       .sort({ fechaInicio: -1 })
+      .exec();
+  }
+
+  // Solo los proyectos indicados que sigan activos (para recalcular el matching de esos y nada más).
+  obtenerAbiertosPorIds(ids, ahora = new Date()) {
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.proyectoModel
+      .find({
+        ...filtroBusquedaVigente(ahora),
+        _id: { $in: ids },
+      })
+      .select("_id titulo descripcion")
       .exec();
   }
 

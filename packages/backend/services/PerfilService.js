@@ -14,11 +14,13 @@ export class PerfilService {
     proyectoRepository = new ProyectoRepository(),
     habilidadRepository = new HabilidadRepository(),
     colectivoRepository = new ColectivoRepository(),
+    matchingService = null,
   ) {
     this.perfilRepository = perfilRepository;
     this.proyectoRepository = proyectoRepository;
     this.habilidadRepository = habilidadRepository;
     this.colectivoRepository = colectivoRepository;
+    this.matchingService = matchingService;
   }
 
   toDTO(perfil) {
@@ -64,7 +66,6 @@ export class PerfilService {
       datos.compromiso,
       datos.limiteColaboraciones ?? null,
       datos.tipoAceptacion,
-
     );
 
     const guardado = await this.perfilRepository.save(perfilNuevo, idProyecto);
@@ -73,6 +74,13 @@ export class PerfilService {
       idProyecto,
       String(guardado.id),
     );
+    // No se recalcula en el momento: se anota y lo procesa la tarea programada en lote.
+    if (this.matchingService) {
+      await this.matchingService.registrarCambioPerfil(
+        String(guardado.id),
+        idProyecto,
+      );
+    }
     return this.toDTO(guardado);
   }
 
@@ -113,6 +121,9 @@ export class PerfilService {
     if (!actualizado) {
       throw new NotFoundError("perfil no encontrado", "PERFIL_NO_ENCONTRADO");
     }
+    if (this.matchingService) {
+      await this.matchingService.registrarCambioPerfil(id, idProyecto);
+    }
     return this.toDTO(actualizado);
   }
 
@@ -121,6 +132,9 @@ export class PerfilService {
     await this.obtenerPerfilDelProyecto(idProyecto, id, proyecto);
     await this.perfilRepository.eliminar(id);
     await this.proyectoRepository.quitarPerfil(idProyecto, id);
+    if (this.matchingService) {
+      await this.matchingService.registrarCambioPerfil(id, idProyecto);
+    }
   }
 
   async validarPropietario(idProyecto, usuario) {
@@ -133,7 +147,9 @@ export class PerfilService {
     }
 
     const colectivo = usuario
-      ? await this.colectivoRepository.buscarPorUsuario(usuario._id ?? usuario.id)
+      ? await this.colectivoRepository.buscarPorUsuario(
+          usuario._id ?? usuario.id,
+        )
       : null;
     if (
       !colectivo ||
@@ -178,5 +194,4 @@ export class PerfilService {
       return habilidad;
     });
   }
-
 }

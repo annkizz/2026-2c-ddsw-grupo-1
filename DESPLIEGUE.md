@@ -1,19 +1,19 @@
 ## Despliegue
 
 La aplicación se ejecuta con **Docker Compose** sobre una máquina virtual con Ubuntu (Google Cloud). Un solo comando
-levanta MongoDB, carga la seed si todavía no se ejecutó en ese volumen, inicia la API y el frontend, y configura HTTPS
-con Caddy.
+levanta MongoDB, inicia la API y el frontend, y configura HTTPS con Caddy. La seed se ejecuta por separado y solo
+cuando se necesita cargar datos de prueba.
 
 Los `Dockerfile` construyen las imágenes de API y frontend; Caddy obtiene y renueva automáticamente un certificado TLS
 para el dominio configurado.
 
-| Servicio   | Qué es                  | Notas                                                                                    |
-| ---------- | ----------------------- | ---------------------------------------------------------------------------------------- |
-| `mongo`    | MongoDB 7               | Datos persistentes; puerto ligado solo a `127.0.0.1`.                                   |
-| `seed`     | Datos iniciales         | Corre antes de la API; carga la seed una sola vez por versión y base de datos.           |
-| `api`      | Backend Express         | Espera a que termine la seed; solo expone su puerto local en `127.0.0.1:3001`.           |
-| `frontend` | React servido por Nginx | Red interna; proxy `/api` hacia la API.                                                  |
-| `caddy`    | Proxy HTTPS             | Único servicio público; administra certificados y publica los puertos 80 y 443.         |
+| Servicio   | Qué es                  | Notas                                                                            |
+| ---------- | ----------------------- | -------------------------------------------------------------------------------- |
+| `mongo`    | MongoDB 7               | Datos persistentes; puerto ligado solo a `127.0.0.1`.                            |
+| `seed`     | Datos iniciales         | Tarea opcional y manual; carga la seed una sola vez por versión y base de datos. |
+| `api`      | Backend Express         | Espera a que Mongo esté listo; solo expone su puerto local en `127.0.0.1:3001`.  |
+| `frontend` | React servido por Nginx | Red interna; proxy `/api` hacia la API.                                          |
+| `caddy`    | Proxy HTTPS             | Único servicio público; administra certificados y publica los puertos 80 y 443.  |
 
 ### Requisitos en la VM
 
@@ -58,20 +58,21 @@ Reemplazá la contraseña de ejemplo y los valores de Logto por los de tu tenant
 `REACT_APP_LOGTO_RESOURCES` debe coincidir con `LOGTO_AUDIENCE`. En la VM, reemplazá también `ALLOWED_ORIGINS` por
 `https://<subdominio>`, y `APP_DOMAIN` por el subdominio sin `https://` ni rutas (por ejemplo, `miapp.duckdns.org`).
 
-| Variable                        | Para qué sirve                                                                                                                                                                      |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MONGO_USER` / `MONGO_PASSWORD` | Usuario administrador de Mongo. Se crea al inicializar el volumen.                                                                                                                  |
-| `MONGODB_DB_NAME`               | Nombre de la base de datos.                                                                                                                                                         |
-| `API_PORT`                      | Puerto local de la API (3001); queda ligado a `127.0.0.1`, no se expone a la red.                                                                                                    |
-| `FRONTEND_PORT`                 | Puerto de loopback para pruebas locales (3000 por defecto); no se expone a la red.                                                                                                   |
-| `ALLOWED_ORIGINS`               | Orígenes permitidos por CORS, separados por coma y **sin barra final**. En la VM: `https://<subdominio>`.                                                                           |
-| `LOGTO_ISSUER`                  | Emisor OIDC de Logto, por ejemplo `https://tenant.logto.app/oidc`.                                                                                                                   |
-| `LOGTO_JWKS_URL`                | URL de claves públicas de Logto, normalmente `https://tenant.logto.app/oidc/jwks`.                                                                                                   |
-| `LOGTO_AUDIENCE`                | Identificador del recurso de API; debe coincidir con `REACT_APP_LOGTO_RESOURCES`.                                                                                                   |
-| `REACT_APP_LOGTO_ENDPOINT`      | Dominio de tu tenant de Logto, usado al compilar el frontend.                                                                                                                        |
-| `REACT_APP_LOGTO_APP_ID`        | App ID pública de la aplicación frontend en Logto.                                                                                                                                  |
-| `REACT_APP_LOGTO_RESOURCES`     | Recurso de API solicitado por el frontend; debe coincidir con `LOGTO_AUDIENCE`.                                                                                                     |
-| `APP_DOMAIN`                    | Hostname del frontend. En la VM, Caddy lo usa para solicitar y renovar el certificado HTTPS.                                                                                        |
+| Variable                        | Para qué sirve                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `MONGO_USER` / `MONGO_PASSWORD` | Usuario administrador de Mongo. Se crea al inicializar el volumen.                                        |
+| `MONGODB_DB_NAME`               | Nombre de la base de datos.                                                                               |
+| `API_PORT`                      | Puerto local de la API (3001); queda ligado a `127.0.0.1`, no se expone a la red.                         |
+| `FRONTEND_PORT`                 | Puerto de loopback para pruebas locales (3000 por defecto); no se expone a la red.                        |
+| `ALLOWED_ORIGINS`               | Orígenes permitidos por CORS, separados por coma y **sin barra final**. En la VM: `https://<subdominio>`. |
+| `LOGTO_ISSUER`                  | Emisor OIDC de Logto, por ejemplo `https://tenant.logto.app/oidc`.                                        |
+| `LOGTO_JWKS_URL`                | URL de claves públicas de Logto, normalmente `https://tenant.logto.app/oidc/jwks`.                        |
+| `LOGTO_AUDIENCE`                | Identificador del recurso de API; debe coincidir con `REACT_APP_LOGTO_RESOURCES`.                         |
+| `LOGTO_ADMIN_IDS`               | IDs de usuario (`sub`) de Logto para asignar el rol de administrador, separados por comas.                |
+| `REACT_APP_LOGTO_ENDPOINT`      | Dominio de tu tenant de Logto, usado al compilar el frontend.                                             |
+| `REACT_APP_LOGTO_APP_ID`        | App ID pública de la aplicación frontend en Logto.                                                        |
+| `REACT_APP_LOGTO_RESOURCES`     | Recurso de API solicitado por el frontend; debe coincidir con `LOGTO_AUDIENCE`.                           |
+| `APP_DOMAIN`                    | Hostname del frontend. En la VM, Caddy lo usa para solicitar y renovar el certificado HTTPS.              |
 
 > La contraseña debe tener **solo letras y números**: se usa dentro de una URL de conexión y caracteres como `@ : / ?` la rompen.
 > En un trabajo académico alcanza con una contraseña simple porque Mongo no es accesible desde fuera de Docker.
@@ -81,35 +82,80 @@ Para desarrollo local, copiá las variables `LOGTO_*` de `packages/backend/.env`
 En la consola de Logto, autorizá como callback `https://<subdominio>/callback` y como origen de la aplicación
 `https://<subdominio>`. Para desarrollo local, conservá también `http://localhost:3000/callback`.
 
+Para administrar destacados, configurá `LOGTO_ADMIN_IDS` con los IDs de las cuentas dedicadas de Logto y reiniciá
+la API. Sin Docker, configurá la variable en `packages/backend/.env`. Al iniciar sesión, el backend asigna el rol
+`ADMINISTRADOR` solo a las cuentas indicadas que aún no tengan otro rol; no se elige desde el registro.
+El rol queda guardado en la base de datos: quitar un ID de la variable no revoca un rol ya asignado; para revocarlo
+también hay que quitarlo de la base de datos.
+
+#### Publicación de logros en LinkedIn (opcional)
+
+Para habilitarla, configurá en el `.env` de la raíz `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`,
+`LINKEDIN_STATE_SECRET` (un secreto aleatorio) y `LINKEDIN_TOKEN_KEY` (32 bytes aleatorios codificados en base64).
+No compartas estos valores ni los subas al repositorio. Podés generar la clave con `openssl rand -base64 32`.
+Configurá `FRONTEND_URL` con la URL pública del frontend, sin barra final, y `LINKEDIN_REDIRECT_URI` con esa URL
+seguida de `/linkedin/callback`. Esta última debe coincidir exactamente con la URL autorizada en la aplicación de
+LinkedIn. Para desarrollo local, la plantilla usa `http://localhost:3000`.
+
+En la VM con el dominio `codigoavoluntad.duckdns.org`, los valores correspondientes son:
+
+```dotenv
+APP_DOMAIN=codigoavoluntad.duckdns.org
+ALLOWED_ORIGINS=https://codigoavoluntad.duckdns.org
+FRONTEND_URL=https://codigoavoluntad.duckdns.org
+LINKEDIN_REDIRECT_URI=https://codigoavoluntad.duckdns.org/linkedin/callback
+```
+
+La URL de LinkedIn debe registrarse también como redirect URI en el portal de desarrolladores de LinkedIn. No es el
+callback de Logto, que para este dominio es `https://codigoavoluntad.duckdns.org/callback`.
+
+La aplicación de LinkedIn debe tener habilitados los permisos `openid`, `profile` y `w_member_social`. El colectivo
+conecta su cuenta personal y puede elegir publicar al crear un logro o compartir uno existente. `LINKEDIN_API_VERSION`
+selecciona la versión de la API; verificá que LinkedIn todavía la admita al desplegar.
+Después de cambiar estas variables, recreá la API con `docker compose up -d api`. No se requieren para iniciar la
+aplicación si no se usa esta función.
+
 ### Levantar todo
 
 ```bash
 docker compose up -d --build
 docker compose ps -a
-docker compose logs --tail 20 seed api frontend caddy
+docker compose logs --tail 20 api frontend caddy
 ```
 
 - `--build` construye las imágenes de API y frontend. **Usalo cuando cambie el código.**
 - `-d` deja todo corriendo de fondo.
-- **Esperado:** `mongo`, `api` y `frontend` en `healthy`; `seed` termina con código 0. Caddy queda levantado y solicita
+- **Esperado:** `mongo`, `api` y `frontend` en `healthy`. Caddy queda levantado y solicita
   el certificado automáticamente; la primera emisión puede tardar unos minutos.
 
 En la VM, abrí `https://<subdominio>`. En desarrollo local, el frontend sigue disponible en `http://localhost:3000`;
 la API en `http://localhost:3001`.
 
-### Actualizar los datos iniciales (seed)
+### Cargar los datos iniciales (seed)
+
+La aplicación arranca sin cargar datos de prueba. En una base nueva el catálogo de habilidades queda vacío, por lo que
+no se puede completar el registro de colaboradoras hasta cargar habilidades. Un administrador puede agregarlas desde
+**Habilidades** sin cargar datos demo. Para cargar los datos demo manualmente después de levantarla:
+
+```bash
+docker compose run --rm seed
+```
+
+El servicio `seed` pertenece a un perfil opcional: no se ejecuta con `docker compose up` salvo que se active
+explícitamente ese perfil. El comando anterior espera a que Mongo esté listo y ejecuta la carga una sola vez.
+
+Para volver a cargar la misma versión de los datos:
 
 ```bash
 docker compose stop frontend api
-docker compose build seed     # si cambió el código de la seed
-docker compose run --rm -e SEED_FORCE=true seed
+docker compose run --rm --build -e SEED_FORCE=true seed
 docker compose up -d
 ```
 
-La seed se carga automáticamente en una base nueva y no se vuelve a aplicar en cada `up`, para no borrar datos de prueba.
-El estado de carga se guarda en Mongo. `SEED_FORCE=true` vuelve a cargarla y reinicia los perfiles, colaboraciones y logros
-de los proyectos demo; los proyectos creados por la API quedan intactos. Si se publica una versión nueva de los datos,
-actualizá `idVersionSeed` en `packages/backend/seeds/seed.js` o forzá la carga en la VM.
+El estado de carga se guarda en Mongo: repetir el comando normal no vuelve a cargar la misma versión.
+Una ejecución efectiva, incluida una versión nueva o con `SEED_FORCE=true`, reemplaza los datos de los proyectos demo
+con IDs de la seed y reinicia sus perfiles, colaboraciones y logros. Los proyectos con otros IDs quedan intactos.
+Si se publica una versión nueva de los datos, actualizá `idVersionSeed` en `packages/backend/seeds/seed.js`.
 
 **Esperado:** `Seed listo: 24 habilidades, 6 colectivos, 10 proyectos, 13 perfiles, 7 logros, 15 colaboradoras, 6 colaboraciones`.
 
@@ -249,14 +295,14 @@ git pull
 docker compose up -d --build
 ```
 
-### Apagar y reiniciar desde cero
+### Apagar y reiniciar
 
 ```bash
-docker compose down         # apaga los contenedores, conserva los datos
-docker compose down -v      # CUIDADO: además borra todos los datos de Mongo
+docker compose down         # apaga los contenedores, conserva los volúmenes
+docker compose up -d        # inicia la aplicación sin ejecutar la seed
 ```
 
-Para volver a un entorno limpio: `docker compose down -v`, `docker compose up -d --build` y `docker compose run --rm seed`.
+No uses `docker compose down -v` para reiniciar: elimina la base de Mongo y los certificados de Caddy.
 
 ### Problemas frecuentes
 
@@ -265,7 +311,7 @@ Para volver a un entorno limpio: `docker compose down -v`, `docker compose up -d
 | `port is already allocated` al levantar                                       | Un contenedor viejo (por ejemplo de la entrega anterior) ocupa el puerto 3000                      | `docker ps`, y luego `docker stop NOMBRE` y `docker rm NOMBRE`. O cambiar `API_PORT` en el `.env` |
 | `Error conectando a MongoDB: getaddrinfo EAI_AGAIN mongo`                     | La API no resuelve el nombre `mongo` en la red de Docker, típico tras un primer arranque fallido   | `docker compose down` y `docker compose up -d`                                                    |
 | La API queda en `health: starting` y se reinicia                              | El proceso se cierra al fallar                                                                     | `docker compose logs --tail 30 api` y actuar según el error                                       |
-| `Authentication failed`                                                       | El volumen de Mongo se creó con otro usuario o contraseña (el usuario se crea solo la primera vez) | `docker compose down -v`, `docker compose up -d --build` y volver a correr el seed                |
+| `Authentication failed`                                                       | El volumen de Mongo se creó con otro usuario o contraseña (el usuario se crea solo la primera vez) | Revisar las credenciales originales o recuperar una copia de seguridad; no borrar los volúmenes.  |
 | `Falta MONGO_PASSWORD en .env`                                                | No existe el `.env` en la raíz del proyecto                                                        | Crearlo al lado de `docker-compose.yml`                                                           |
 | El seed falla con un error de validación (por ejemplo `proyecto is required`) | La imagen tiene una versión vieja del código                                                       | `git pull`, `docker compose build` y volver a correr el seed                                      |
 | `mongo` se reinicia con `Illegal instruction`                                 | La CPU de la VM no expone instrucciones AVX, que MongoDB 5+ necesita                               | Habilitar el modo de CPU «host passthrough» o usar `image: mongo:4.4`                             |

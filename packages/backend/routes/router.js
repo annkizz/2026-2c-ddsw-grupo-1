@@ -21,12 +21,15 @@ import { PerfilController } from "../controllers/PerfilController.js";
 import { PerfilService } from "../services/PerfilService.js";
 import { MatchingController } from "../controllers/MatchingController.js";
 import { MatchingService } from "../services/MatchingService.js";
+import { MatchingCacheRepository } from "../repositories/MatchingCacheRepository.js";
+import { CandidatasPerfilRepository } from "../repositories/CandidatasPerfilRepository.js";
+import { CambioMatchingRepository } from "../repositories/CambioMatchingRepository.js";
 import { crearMatchingRouter } from "./matchingRouter.js";
 import { EtiquetaRepository } from "../repositories/EtiquetaRepository.js";
 import { EtiquetaController } from "../controllers/EtiquetaController.js";
 import { EtiquetaService } from "../services/EtiquetaService.js";
 import { crearEtiquetasRouter } from "./etiquetasRouter.js";
-export { proyectoService };
+export { matchingService, proyectoService };
 import { LogroRepository } from "../repositories/LogroRepository.js";
 import { LogroService } from "../services/LogroService.js";
 import { LogroController } from "../controllers/LogroController.js";
@@ -54,7 +57,11 @@ import { LinkedinConexionService } from "../services/LinkedinConexionService.js"
 import { PublicacionLinkedinService } from "../services/PublicacionLinkedinService.js";
 import { LinkedinController } from "../controllers/LinkedinController.js";
 import { crearLinkedinRouter } from "./linkedinRouter.js";
-import { crearAutenticar, requerirRol, crearVerificadorLogto } from "../middlewares/authMiddleware.js";
+import {
+  crearAutenticar,
+  requerirRol,
+  crearVerificadorLogto,
+} from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 
@@ -83,6 +90,16 @@ const colectivoRepository = new ColectivoRepository();
 const colaboradorRepository = new ColaboradorRepository();
 const proyectoRepository = new ProyectoRepository();
 const colaboracionRepository = new ColaboracionRepository();
+const perfilRepository = new PerfilRepository();
+const matchingService = new MatchingService(
+  colaboradorRepository,
+  proyectoRepository,
+  perfilRepository,
+  colaboracionRepository,
+  new MatchingCacheRepository(),
+  new CandidatasPerfilRepository(),
+  new CambioMatchingRepository(),
+);
 const usuarioService = new UsuarioService(
   usuarioRepository,
   colectivoRepository,
@@ -102,11 +119,12 @@ const colaboradorService = new ColaboradorService(
   usuarioService,
   colaboracionRepository,
   proyectoRepository,
+  undefined,
+  matchingService,
 );
 const colaboradorController = new ColaboradorController(colaboradorService);
 
 const postulacionRepository = new PostulacionRepository();
-const perfilRepository = new PerfilRepository();
 const notificacionRepository = new NotificacionRepository();
 const notificacionService = new NotificacionService(
   notificacionRepository,
@@ -131,6 +149,8 @@ const perfilService = new PerfilService(
   perfilRepository,
   proyectoRepository,
   habilidadRepository,
+  colectivoRepository,
+  matchingService,
 );
 const perfilController = new PerfilController(perfilService);
 const postulacionService = new PostulacionService(
@@ -141,6 +161,7 @@ const postulacionService = new PostulacionService(
   postulacionRepository,
   despachadorWebhooks,
   notificacionService,
+  notificacionRepository,
 );
 const postulacionController = new PostulacionController(
   postulacionService,
@@ -157,29 +178,28 @@ const webhookController = new WebhookController(webhookService, usuarioService);
 const conexionLinkedinRepository = new ConexionLinkedinRepository();
 const linkedinClient = new LinkedinClient();
 const linkedinConexionService = new LinkedinConexionService(
-  conexionLinkedinRepository, colectivoRepository, linkedinClient,
+  conexionLinkedinRepository,
+  colectivoRepository,
+  linkedinClient,
 );
 const publicacionLinkedinService = new PublicacionLinkedinService(
-  linkedinConexionService, linkedinClient,
+  linkedinConexionService,
+  linkedinClient,
 );
 
 const linkedinController = new LinkedinController(linkedinConexionService);
 
-
 const logroRepository = new LogroRepository();
-const logroService = new LogroService(logroRepository, proyectoRepository, publicacionLinkedinService);
+const logroService = new LogroService(
+  logroRepository,
+  proyectoRepository,
+  publicacionLinkedinService,
+);
 const logroController = new LogroController(logroService);
 
 const notificacionController = new NotificacionController(notificacionService);
 
-const matchingService = new MatchingService(
-  colaboradorRepository,
-  proyectoRepository,
-  perfilRepository,
-  colaboracionRepository,
-);
 const matchingController = new MatchingController(matchingService);
-
 
 router.use("/", crearUsuarioRouter(usuarioController, autenticar));
 router.use(
